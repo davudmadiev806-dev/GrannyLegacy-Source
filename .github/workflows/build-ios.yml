@@ -1,7 +1,7 @@
 name: Build iOS IPA (Unsigned)
 
 on:
-  workflow_dispatch: # запуск вручную с телефона
+  workflow_dispatch: # запуск вручную
 
 jobs:
   build:
@@ -11,11 +11,18 @@ jobs:
         with:
           lfs: true
 
+      - name: Activate Unity License (Automatic)
+        uses: buildalon/activate-unity-license@v1
+        with:
+          license: 'Personal'
+          username: ${{ secrets.UNITY_USERNAME }}
+          password: ${{ secrets.UNITY_PASSWORD }}
+
       - name: Build Xcode project with Unity
         uses: game-ci/unity-builder@v4
         env:
-          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
-          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }} # можно оставить пустым
+          UNITY_EMAIL: ${{ secrets.UNITY_USERNAME }}
           UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
         with:
           projectPath: ExportedProject
