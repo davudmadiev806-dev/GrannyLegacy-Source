@@ -1,85 +1,47 @@
-name: Build iOS IPA (Unsigned)
+name: Build Android APK (Unsigned)
 on: workflow_dispatch
 
 jobs:
   build:
-    runs-on: macos-15-intel
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
         with:
           lfs: true
 
-      - name: Free disk space
-        run: |
-          sudo rm -rf /Library/Developer/CoreSimulator/Profiles/Runtimes/* || true
-          sudo rm -rf ~/Library/Developer/CoreSimulator/Caches/* || true
-          rm -rf ExportedProject || true
-
-      - name: Prepare BuildiOS script
+      - name: Prepare Android build script
         run: |
           mkdir -p Assets/Editor
-          cat << 'EOF' > Assets/Editor/BuildiOS.cs
+          cat << 'EOF' > Assets/Editor/BuildAndroid.cs
           using System;
           using System.IO;
           using System.Linq;
           using UnityEditor;
-          using UnityEditor.Build;
           using UnityEditor.Build.Reporting;
           using UnityEngine;
 
-          public class BuildiOS
+          public class BuildAndroid
           {
               public static void Build()
               {
                   try
                   {
-                      string[] allScenes = AssetDatabase.FindAssets("t:Scene")
+                      string[] scenes = AssetDatabase.FindAssets("t:Scene")
                           .Select(AssetDatabase.GUIDToAssetPath)
                           .ToArray();
-                      Debug.Log("ALL SCENES FOUND: " + string.Join(", ", allScenes));
-
-                      string[] preferred = {
-                          "Assets/1_Scenes/Menu.unity",
-                          "Assets/1_Scenes/Scene.unity",
-                          "Assets/1_Scenes/EndScene.unity"
-                      };
-                      string[] scenes = preferred.Where(File.Exists).ToArray();
-
-                      if (scenes.Length == 0)
-                      {
-                          scenes = allScenes
-                              .Where(s => !s.Contains("TMPro/Examples"))
-                              .ToArray();
-                      }
 
                       Debug.Log("BUILDING SCENES: " + string.Join(", ", scenes));
-
-                      PlayerSettings.stripEngineCode = false;
-                      PlayerSettings.SetManagedStrippingLevel(NamedBuildTarget.iOS, ManagedStrippingLevel.Disabled);
-                      PlayerSettings.SetScriptingBackend(NamedBuildTarget.iOS, ScriptingImplementation.IL2CPP);
 
                       BuildPlayerOptions options = new BuildPlayerOptions
                       {
                           scenes = scenes,
-                          locationPathName = "build/iOS",
-                          target = BuildTarget.iOS,
+                          locationPathName = "build/GrannyLegacy.apk",
+                          target = BuildTarget.Android,
                           options = BuildOptions.None
                       };
 
                       BuildReport report = BuildPipeline.BuildPlayer(options);
-
-                      Debug.Log("BUILD SUMMARY: " + report.summary.result +
-                                " | errors=" + report.summary.totalErrors +
-                                " | warnings=" + report.summary.totalWarnings);
-
-                      foreach (BuildStep step in report.steps)
-                      {
-                          foreach (BuildStepMessage msg in step.messages)
-                          {
-                              if (msg.type == LogType.Error || msg.type == LogType.Exception)
-                                  Debug.LogError("BUILD ERROR [" + step.name + "]: " + msg.content);
-                          }
-                      }
+                      Debug.Log("BUILD SUMMARY: " + report.summary.result);
 
                       if (report.summary.result != BuildResult.Succeeded)
                           EditorApplication.Exit(1);
@@ -93,7 +55,7 @@ jobs:
           }
           EOF
 
-      - name: Build Xcode project with Unity
+      - name: Build APK with Unity
         uses: game-ci/unity-builder@v6.0.0
         env:
           UNITY_EMAIL: ${{ secrets.UNITY_USERNAME }}
@@ -101,35 +63,13 @@ jobs:
         with:
           projectPath: .
           unityVersion: 2022.3.62f2
-          targetPlatform: iOS
-          buildMethod: BuildiOS.Build
+          targetPlatform: Android
+          buildMethod: BuildAndroid.Build
           buildsPath: build
           versioning: None
 
-      - name: Build unsigned app bundle
-        run: |
-          XCODE_PROJECT="$(find build -name 'Unity-iPhone.xcodeproj' -type d | head -n 1)"
-          if [ -z "$XCODE_PROJECT" ]; then
-            echo "No Unity-iPhone.xcodeproj found"
-            find build -maxdepth 3
-            exit 1
-          fi
-          xcodebuild -project "$XCODE_PROJECT" -scheme Unity-iPhone -configuration Release -sdk iphoneos -derivedDataPath build/DerivedData CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build
-
-      - name: Create unsigned IPA
-        run: |
-          APP_PATH="$(find build -path '*/Release-iphoneos/*.app' -type d | head -n 1)"
-          if [ -z "$APP_PATH" ]; then
-            echo "No .app found"
-            exit 1
-          fi
-          mkdir -p Payload
-          cp -R "$APP_PATH" Payload/
-          zip -qry GrannyLegacy-unsigned.ipa Payload
-          rm -rf Payload
-
-      - name: Upload IPA artifact
+      - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: unsigned-ipa
-          path: GrannyLegacy-unsigned.ipa
+          name: unsigned-apk
+          path: build/GrannyLegacy.apk
