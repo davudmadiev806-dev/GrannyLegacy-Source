@@ -1,7 +1,5 @@
 name: Build iOS IPA (Unsigned)
-
-on:
-  workflow_dispatch:
+on: workflow_dispatch
 
 jobs:
   build:
@@ -11,25 +9,15 @@ jobs:
         with:
           lfs: true
 
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: '20'
-
-      - name: Install unity-license-activate
-        run: npm install -g unity-license-activate
+      - name: Fix macOS permissions
+        run: sudo chmod -R a+rX "/Library/Application Support/Apple"
 
       - name: Activate Unity License
-        run: |
-          unity-license-activate "${{ secrets.UNITY_USERNAME }}" "${{ secrets.UNITY_PASSWORD }}" --ulf-output Unity_lic.ulf
-
-      - name: Pass license to env
-        run: |
-          {
-            echo 'UNITY_LICENSE<<EOF'
-            cat Unity_lic.ulf
-            echo 'EOF'
-          } >> "$GITHUB_ENV"
+        uses: buildalon/activate-unity-license@v3
+        with:
+          license: 'personal'
+          username: ${{ secrets.UNITY_USERNAME }}
+          password: ${{ secrets.UNITY_PASSWORD }}
 
       - name: Build Xcode project with Unity
         uses: game-ci/unity-builder@v4
@@ -46,19 +34,11 @@ jobs:
       - name: Build unsigned app bundle
         run: |
           XCODE_PROJECT="$(find build -name 'Unity-iPhone.xcodeproj' -type d | head -n 1)"
-          if [ -z "$XCODE_PROJECT" ]; then
-            echo "No Unity-iPhone.xcodeproj found"
-            exit 1
-          fi
           xcodebuild -project "$XCODE_PROJECT" -scheme Unity-iPhone -configuration Release -sdk iphoneos -derivedDataPath build/DerivedData CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build
 
       - name: Create unsigned IPA
         run: |
           APP_PATH="$(find build -path '*/Release-iphoneos/*.app' -type d | head -n 1)"
-          if [ -z "$APP_PATH" ]; then
-            echo "No .app found"
-            exit 1
-          fi
           mkdir -p Payload
           cp -R "$APP_PATH" Payload/
           zip -qry GrannyLegacy-unsigned.ipa Payload
