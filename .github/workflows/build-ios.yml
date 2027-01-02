@@ -9,6 +9,15 @@ jobs:
         with:
           lfs: true
 
+      - name: Move ProjectSettings and Packages into project
+        run: |
+          if [ -d "ProjectSettings" ] && [ ! -d "ExportedProject/ProjectSettings" ]; then
+            mv ProjectSettings ExportedProject/
+          fi
+          if [ -d "Packages" ] && [ ! -d "ExportedProject/Packages" ]; then
+            mv Packages ExportedProject/
+          fi
+
       - name: Build Xcode project with Unity
         uses: game-ci/unity-builder@v6.0.0
         env:
