@@ -23,6 +23,7 @@ jobs:
           using System.IO;
           using System.Linq;
           using UnityEditor;
+          using UnityEditor.Build;
           using UnityEditor.Build.Reporting;
           using UnityEngine;
 
@@ -54,9 +55,8 @@ jobs:
                       Debug.Log("BUILDING SCENES: " + string.Join(", ", scenes));
 
                       PlayerSettings.stripEngineCode = false;
-                      PlayerSettings.SetManagedStrippingLevel(BuildTargetGroup.iOS, ManagedStrippingLevel.Disabled);
-                      PlayerSettings.SetScriptingBackend(BuildTargetGroup.iOS, ScriptingImplementation.IL2CPP);
-                      PlayerSettings.SetArchitecture(BuildTargetGroup.iOS, 1);
+                      PlayerSettings.SetManagedStrippingLevel(NamedBuildTarget.iOS, ManagedStrippingLevel.Disabled);
+                      PlayerSettings.SetScriptingBackend(NamedBuildTarget.iOS, ScriptingImplementation.IL2CPP);
 
                       BuildPlayerOptions options = new BuildPlayerOptions
                       {
