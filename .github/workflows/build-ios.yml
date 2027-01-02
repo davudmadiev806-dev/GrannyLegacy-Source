@@ -9,9 +9,20 @@ jobs:
         with:
           lfs: true
 
-      - name: Clean old leftovers and write build script
+      - name: Free disk space
         run: |
+          sudo rm -rf /Library/Developer/CoreSimulator/Profiles/Runtimes/* || true
+          sudo rm -rf ~/Library/Developer/CoreSimulator/Caches/* || true
+          sudo rm -rf ~/Library/Caches/* || true
           rm -rf ExportedProject || true
+          df -h
+
+      - name: Disable Edit Mode scripts
+        run: |
+          find Assets -name "*.cs" -exec perl -pi -e 's/\[ExecuteInEditMode\]//g; s/\[ExecuteAlways\]//g; s/\bOnValidate\s*\(/OnValidateDisabled(/g' {} +
+
+      - name: Prepare BuildiOS script
+        run: |
           mkdir -p Assets/Editor
           cat << 'EOF' > Assets/Editor/BuildiOS.cs
           using System;
@@ -50,6 +61,8 @@ jobs:
                       PlayerSettings.stripEngineCode = false;
                       PlayerSettings.SetManagedStrippingLevel(NamedBuildTarget.iOS, ManagedStrippingLevel.Disabled);
                       PlayerSettings.SetScriptingBackend(NamedBuildTarget.iOS, ScriptingImplementation.IL2CPP);
+                      PlayerSettings.SetGraphicsAPIs(BuildTarget.iOS, new[] { UnityEngine.Rendering.GraphicsDeviceType.Metal });
+                      PlayerSettings.SetUseDefaultGraphicsAPIs(BuildTarget.iOS, false);
 
                       BuildPlayerOptions options = new BuildPlayerOptions
                       {
@@ -64,15 +77,6 @@ jobs:
                       Debug.Log("BUILD SUMMARY: " + report.summary.result +
                                 " | errors=" + report.summary.totalErrors +
                                 " | warnings=" + report.summary.totalWarnings);
-
-                      foreach (BuildStep step in report.steps)
-                      {
-                          foreach (BuildStepMessage msg in step.messages)
-                          {
-                              if (msg.type == LogType.Error || msg.type == LogType.Exception)
-                                  Debug.LogError("BUILD ERROR [" + step.name + "]: " + msg.content);
-                          }
-                      }
 
                       if (report.summary.result != BuildResult.Succeeded)
                           EditorApplication.Exit(1);
@@ -114,7 +118,6 @@ jobs:
           APP_PATH="$(find build -path '*/Release-iphoneos/*.app' -type d | head -n 1)"
           if [ -z "$APP_PATH" ]; then
             echo "No .app found"
-            find build -maxdepth 4
             exit 1
           fi
           mkdir -p Payload
