@@ -11,10 +11,15 @@ jobs:
         with:
           lfs: true
 
-      - name: Clean IL2CPP cache
+      - name: Ensure ProjectSettings inside project
         run: |
-          rm -rf Library/Il2cppBuildCache || true
-          rm -rf ExportedProject/Library/Il2cppBuildCache || true
+          if [ -d "ProjectSettings" ] && [ ! -d "ExportedProject/ProjectSettings" ]; then
+            mv ProjectSettings ExportedProject/
+          fi
+          if [ -d "Packages" ] && [ ! -d "ExportedProject/Packages" ]; then
+            mv Packages ExportedProject/
+          fi
+          ls -la ExportedProject/
 
       - name: Build Xcode project with Unity
         uses: game-ci/unity-builder@v6.0.0
@@ -34,19 +39,9 @@ jobs:
           XCODE_PROJECT="$(find build -name 'Unity-iPhone.xcodeproj' -type d | head -n 1)"
           if [ -z "$XCODE_PROJECT" ]; then
             echo "No Unity-iPhone.xcodeproj found"
-            find build -maxdepth 3
             exit 1
           fi
-          xcodebuild \
-            -project "$XCODE_PROJECT" \
-            -scheme Unity-iPhone \
-            -configuration Release \
-            -sdk iphoneos \
-            -derivedDataPath build/DerivedData \
-            CODE_SIGNING_ALLOWED=NO \
-            CODE_SIGNING_REQUIRED=NO \
-            CODE_SIGN_IDENTITY="" \
-            build
+          xcodebuild -project "$XCODE_PROJECT" -scheme Unity-iPhone -configuration Release -sdk iphoneos -derivedDataPath build/DerivedData CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build
 
       - name: Create unsigned IPA
         run: |
