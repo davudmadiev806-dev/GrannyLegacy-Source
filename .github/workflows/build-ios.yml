@@ -29,6 +29,7 @@ jobs:
           targetPlatform: iOS
           buildMethod: BuildiOS.Build
           buildsPath: build
+          versioning: None
 
       - name: Build unsigned app bundle
         run: |
