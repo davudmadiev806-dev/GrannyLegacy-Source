@@ -9,14 +9,56 @@ jobs:
         with:
           lfs: true
 
-      - name: Move ProjectSettings and Packages into project
+      - name: Prepare BuildiOS script
         run: |
-          if [ -d "ProjectSettings" ] && [ ! -d "ExportedProject/ProjectSettings" ]; then
-            mv ProjectSettings ExportedProject/
-          fi
-          if [ -d "Packages" ] && [ ! -d "ExportedProject/Packages" ]; then
-            mv Packages ExportedProject/
-          fi
+          mkdir -p Assets/Editor
+          cat << 'EOF' > Assets/Editor/BuildiOS.cs
+          using System.Linq;
+          using UnityEditor;
+          using UnityEditor.Build.Reporting;
+          using UnityEngine;
+
+          public class BuildiOS
+          {
+              public static void Build()
+              {
+                  string[] scenes = EditorBuildSettings.scenes
+                      .Where(s => s.enabled)
+                      .Select(s => s.path)
+                      .ToArray();
+
+                  if (scenes.Length == 0)
+                  {
+                      scenes = AssetDatabase.FindAssets("t:Scene")
+                          .Select(AssetDatabase.GUIDToAssetPath)
+                          .ToArray();
+                  }
+
+                  Debug.Log("Building scenes count: " + scenes.Length);
+
+                  BuildPlayerOptions buildPlayerOptions = new BuildPlayerOptions
+                  {
+                      scenes = scenes,
+                      locationPathName = "build/iOS",
+                      target = BuildTarget.iOS,
+                      options = BuildOptions.None
+                  };
+
+                  BuildReport report = BuildPipeline.BuildPlayer(buildPlayerOptions);
+                  BuildSummary summary = report.summary;
+
+                  if (summary.result == BuildResult.Succeeded)
+                  {
+                      Debug.Log("Build succeeded: " + summary.totalSize + " bytes");
+                  }
+                  else
+                  {
+                      Debug.LogError("Build failed");
+                      EditorApplication.Exit(1);
+                  }
+              }
+          }
+          EOF
 
       - name: Build Xcode project with Unity
         uses: game-ci/unity-builder@v6.0.0
@@ -24,7 +66,7 @@ jobs:
           UNITY_EMAIL: ${{ secrets.UNITY_USERNAME }}
           UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
         with:
-          projectPath: ExportedProject
+          projectPath: .
           unityVersion: 2022.3.62f2
           targetPlatform: iOS
           buildMethod: BuildiOS.Build
