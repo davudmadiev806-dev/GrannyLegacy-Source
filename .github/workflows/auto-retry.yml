@@ -1,0 +1,25 @@
+name: Auto Retry Build
+
+on:
+  workflow_run:
+    workflows: ["Build iOS IPA (Unsigned)"]
+    types: [completed]
+
+jobs:
+  retry:
+    runs-on: ubuntu-latest
+    if: ${{ github.event.workflow_run.conclusion != 'success' && github.event.workflow_run.run_attempt < 6 }}
+    permissions:
+      actions: write
+    steps:
+      - uses: actions/github-script@v7
+        with:
+          script: |
+            const runId = context.payload.workflow_run.id;
+            const attempt = context.payload.workflow_run.run_attempt;
+            console.log(`Попытка ${attempt} не удалась, перезапускаем...`);
+            await github.rest.actions.reRunWorkflowFailedJobs({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              run_id: runId
+            });
