@@ -19,6 +19,9 @@ jobs:
         run: |
           mkdir -p Assets/Editor
           cat << 'EOF' > Assets/Editor/BuildiOS.cs
+          using System;
+          using System.IO;
+          using System.Linq;
           using UnityEditor;
           using UnityEditor.Build.Reporting;
           using UnityEngine;
@@ -27,28 +30,63 @@ jobs:
           {
               public static void Build()
               {
-                  string[] scenes = {
-                      "Assets/1_Scenes/Menu.unity",
-                      "Assets/1_Scenes/Scene.unity",
-                      "Assets/1_Scenes/EndScene.unity"
-                  };
-
-                  PlayerSettings.stripEngineCode = false;
-                  PlayerSettings.SetManagedStrippingLevel(BuildTargetGroup.iOS, ManagedStrippingLevel.Disabled);
-
-                  BuildPlayerOptions options = new BuildPlayerOptions
+                  try
                   {
-                      scenes = scenes,
-                      locationPathName = "build/iOS",
-                      target = BuildTarget.iOS,
-                      options = BuildOptions.None
-                  };
+                      string[] allScenes = AssetDatabase.FindAssets("t:Scene")
+                          .Select(AssetDatabase.GUIDToAssetPath)
+                          .ToArray();
+                      Debug.Log("ALL SCENES FOUND: " + string.Join(", ", allScenes));
 
-                  BuildReport report = BuildPipeline.BuildPlayer(options);
-                  Debug.Log("Build result: " + report.summary.result + ", errors: " + report.summary.totalErrors);
+                      string[] preferred = {
+                          "Assets/1_Scenes/Menu.unity",
+                          "Assets/1_Scenes/Scene.unity",
+                          "Assets/1_Scenes/EndScene.unity"
+                      };
+                      string[] scenes = preferred.Where(File.Exists).ToArray();
 
-                  if (report.summary.result != BuildResult.Succeeded)
+                      if (scenes.Length == 0)
+                      {
+                          scenes = allScenes
+                              .Where(s => !s.Contains("TMPro/Examples"))
+                              .ToArray();
+                      }
+
+                      Debug.Log("BUILDING SCENES: " + string.Join(", ", scenes));
+
+                      PlayerSettings.stripEngineCode = false;
+                      PlayerSettings.SetManagedStrippingLevel(BuildTargetGroup.iOS, ManagedStrippingLevel.Disabled);
+                      PlayerSettings.SetScriptingBackend(BuildTargetGroup.iOS, ScriptingImplementation.IL2CPP);
+                      PlayerSettings.SetArchitecture(BuildTargetGroup.iOS, 1);
+
+                      BuildPlayerOptions options = new BuildPlayerOptions
+                      {
+                          scenes = scenes,
+                          locationPathName = "build/iOS",
+                          target = BuildTarget.iOS,
+                          options = BuildOptions.None
+                      };
+
+                      BuildReport report = BuildPipeline.BuildPlayer(options);
+
+                      Debug.Log("BUILD SUMMARY: " + report.summary.result +
+                                " | errors=" + report.summary.totalErrors +
+                                " | warnings=" + report.summary.totalWarnings);
+
+                      foreach (BuildStep step in report.steps)
+                      {
+                          foreach (BuildStepMessage msg in step.messages)
+                          {
+                              if (msg.type == LogType.Error || msg.type == LogType.Exception)
+                                  Debug.LogError("BUILD ERROR [" + step.name + "]: " + msg.content);
+                          }
+                      }
+
+                      if (report.summary.result != BuildResult.Succeeded)
+                          EditorApplication.Exit(1);
+                  }
+                  catch (Exception ex)
                   {
+                      Debug.LogException(ex);
                       EditorApplication.Exit(1);
                   }
               }
